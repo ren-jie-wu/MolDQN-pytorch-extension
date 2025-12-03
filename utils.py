@@ -15,6 +15,7 @@ import numpy as np
 import hyp
 import sys
 import os
+import csv
 
 sys.path.append(os.path.join(RDConfig.RDContribDir, "SA_Score"))
 import sascorer
@@ -142,3 +143,23 @@ def penalized_logp(molecule):
     largest_ring_size = get_largest_ring_size(molecule)
     cycle_score = max(largest_ring_size - 6, 0)
     return log_p - sas_score - cycle_score
+
+
+class CSVWriter:
+    def __init__(self, log_dir):
+        self.log_dir = log_dir
+        os.makedirs(log_dir, exist_ok=True)
+        self.fs = {}
+        self.writers = {}
+
+    def add_row(self, tag, value, global_step):
+        if tag not in self.fs:
+            self.fs[tag] = open(os.path.join(self.log_dir, tag + ".csv"), "w", newline="")
+            self.writers[tag] = csv.writer(self.fs[tag])
+            self.writers[tag].writerow(["step", "value"])
+        self.writers[tag].writerow([global_step, value])
+        self.fs[tag].flush()
+
+    def close(self):
+        for tag in self.fs:
+            self.fs[tag].close()
