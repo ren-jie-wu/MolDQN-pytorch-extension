@@ -10,6 +10,10 @@ from rdkit import Chem
 from rdkit.Chem import Draw, AllChem
 from rdkit import DataStructs
 
+import hyp
+
+fingerprint_radius = hyp.fingerprint_radius
+fingerprint_length = hyp.fingerprint_length
 RUN_DIRS = None
 
 
@@ -26,6 +30,11 @@ def get_latest_run_dirs(results_root, n_runs):
 
 
 def plot_episode_reward_with_band(run_dirs, plots_root):
+    """
+    Plot the episode reward with a band. 
+    `run_dirs` is a list of run directories with `episode_reward.csv` files. 
+    `plots_root` is the root directory to save the plots.
+    """
     dfs = []
     labels = []
 
@@ -61,12 +70,12 @@ def plot_episode_reward_with_band(run_dirs, plots_root):
 
     plt.xlabel("Episode")
     plt.ylabel("Final reward")
-    plt.title(f"Episode reward over episodes (last {len(run_dirs)} runs)")
+    plt.title(f"Episode reward over episodes ({len(run_dirs)} runs)")
     plt.legend(fontsize=6)
     plt.tight_layout()
 
     os.makedirs(plots_root, exist_ok=True)
-    out_path = os.path.join(plots_root, f"episode_reward_last{len(run_dirs)}.png")
+    out_path = os.path.join(plots_root, f"episode_reward_{len(run_dirs)}runs.png")
     plt.savefig(out_path, dpi=300)
     plt.close()
     print(f"[INFO] Saved reward curve plot to {out_path}")
@@ -117,8 +126,11 @@ def plot_episode_reward_with_band(run_dirs, plots_root):
 
 def plot_first_last_reward_hist(run_dirs, plots_root, K=50, num_bins=20):
     """
-    画前 K 和后 K episodes 的 final reward 分布，各一张图，
-    并保证两张图用同一套 bins（x range 一样）。
+    Plot the first and last K episode rewards.
+    `run_dirs` is a list of run directories with `episode_reward.csv` files. 
+    `plots_root` is the root directory to save the plots.
+    `K` is the number of episodes to consider.
+    `num_bins` is the number of bins to use for the histogram.
     """
     first_vals_per_run = []
     last_vals_per_run = []
@@ -165,7 +177,7 @@ def plot_first_last_reward_hist(run_dirs, plots_root, K=50, num_bins=20):
     plt.tight_layout()
 
     out_path_first = os.path.join(
-        plots_root, f"final_reward_hist_first{K}_runs{len(first_vals_per_run)}.png"
+        plots_root, f"final_reward_hist_first{K}episodes_{len(first_vals_per_run)}runs.png"
     )
     plt.savefig(out_path_first, dpi=300)
     plt.close()
@@ -185,14 +197,21 @@ def plot_first_last_reward_hist(run_dirs, plots_root, K=50, num_bins=20):
     plt.tight_layout()
 
     out_path_last = os.path.join(
-        plots_root, f"final_reward_hist_last{K}_runs{len(last_vals_per_run)}.png"
+        plots_root, f"final_reward_hist_last{K}episodes_{len(last_vals_per_run)}runs.png"
     )
     plt.savefig(out_path_last, dpi=300)
     plt.close()
     print(f"[INFO] Saved last-K reward histogram (same x range) to {out_path_last}")
 
 
-def compute_diversity(smiles_list, radius=2, n_bits=2048):
+def compute_diversity(smiles_list, radius=3, n_bits=2048):
+    """
+    Compute the diversity of a list of SMILES strings. The diversity is calculated as 
+    1 - the mean similarity between all pairs of molecules in the list.
+    `smiles_list` is a list of SMILES strings.
+    `radius` is the radius to use for the Morgan fingerprint. Default is 3.
+    `n_bits` is the number of bits to use for the Morgan fingerprint. Default is 2048.
+    """
     mols = []
     for s in smiles_list:
         m = Chem.MolFromSmiles(s)
@@ -213,7 +232,14 @@ def compute_diversity(smiles_list, radius=2, n_bits=2048):
     return diversity
 
 
-def plot_mols_and_diversity(run_dirs, plots_root, K=50, max_mols_to_draw=50):
+def plot_mols_and_diversity(run_dirs, plots_root, K=50, max_mols_to_draw=20):
+    """
+    Plot the molecules and the diversity of the last K episodes.
+    `run_dirs` is a list of run directories with `episode_smiles.csv` files. 
+    `plots_root` is the root directory to save the plots.
+    `K` is the number of episodes to consider.
+    `max_mols_to_draw` is the maximum number of molecules to draw. Default is 20.
+    """
     os.makedirs(plots_root, exist_ok=True)
     diversity_scores = []
 
@@ -229,17 +255,18 @@ def plot_mols_and_diversity(run_dirs, plots_root, K=50, max_mols_to_draw=50):
         smiles = tail["value"].tolist()
         episodes = tail["step"].tolist()
 
-        div_score = compute_diversity(smiles)
+        div_score = compute_diversity(smiles, radius=fingerprint_radius, n_bits=fingerprint_length)
         diversity_scores.append(div_score)
 
-        mols = [Chem.MolFromSmiles(s) for s in smiles[:max_mols_to_draw]]
+        pick_smiles = np.random.choice(smiles, max_mols_to_draw, replace=False)
+        mols = [Chem.MolFromSmiles(s) for s in pick_smiles]
 
         if len(mols) == 0:
             continue
 
         img = Draw.MolsToGridImage(mols, molsPerRow=5, subImgSize=(250, 250))
 
-        plt.figure(figsize=(8, 8))
+        plt.figure()
         plt.imshow(img)
         plt.axis("off")
         plt.title(f"Run {run_id}, last {len(smiles)} episodes\nDiversity={div_score:.3f}")
@@ -261,6 +288,11 @@ def plot_mols_and_diversity(run_dirs, plots_root, K=50, max_mols_to_draw=50):
 
 
 def plot_unique_counts(run_dirs, plots_root):
+    """
+    Plot the unique counts of the last K episodes.
+    `run_dirs` is a list of run directories with `episode_unique.csv` files. 
+    `plots_root` is the root directory to save the plots.
+    """
     plt.figure(figsize=(6, 4))
 
     any_data = False
@@ -305,10 +337,7 @@ if __name__ == "__main__":
     print("[INFO] Using runs:", [os.path.basename(d) for d in run_dirs])
 
     plot_episode_reward_with_band(run_dirs, args.plots_root)
-
     # plot_final_reward_hist(run_dirs, args.plots_root, K=args.K)
     plot_first_last_reward_hist(run_dirs, args.plots_root, K=args.K)
-
     plot_unique_counts(run_dirs, args.plots_root)
-
     plot_mols_and_diversity(run_dirs, args.plots_root, K=args.K)

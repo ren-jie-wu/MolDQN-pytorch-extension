@@ -29,21 +29,22 @@ import copy
 import itertools
 
 from rdkit import Chem
-from rdkit.Chem import Draw
-from six.moves import range
-from six.moves import zip
+from rdkit.Chem import Draw, QED
+# from six.moves import range
+# from six.moves import zip
 
 import utils
 
 
 class Result(collections.namedtuple("Result", ["state", "reward", "terminated"])):
-    """A namedtuple defines the result of a step for the molecule class.
+    """
+    A namedtuple defines the result of a step for the molecule class.
 
     The namedtuple contains the following fields:
       state: Chem.RWMol. The molecule reached after taking the action.
       reward: Float. The reward get after taking the action.
       terminated: Boolean. Whether this episode is terminated.
-  """
+    """
 
 
 def get_valid_actions(
@@ -54,26 +55,27 @@ def get_valid_actions(
     allowed_ring_sizes,
     allow_bonds_between_rings,
 ):
-    """Computes the set of valid actions for a given state.
+    """
+    Computes the set of valid actions for a given state.
 
-  Args:
-    state: String SMILES; the current state. If None or the empty string, we
-      assume an "empty" state with no atoms or bonds.
-    atom_types: Set of string atom types, e.g. {'C', 'O'}.
-    allow_removal: Boolean whether to allow actions that remove atoms and bonds.
-    allow_no_modification: Boolean whether to include a "no-op" action.
-    allowed_ring_sizes: Set of integer allowed ring sizes; used to remove some
-      actions that would create rings with disallowed sizes.
-    allow_bonds_between_rings: Boolean whether to allow actions that add bonds
-      between atoms that are both in rings.
+    Args:
+      state: String SMILES; the current state. If None or the empty string, we
+        assume an "empty" state with no atoms or bonds.
+      atom_types: Set of string atom types, e.g. {'C', 'O'}.
+      allow_removal: Boolean whether to allow actions that remove atoms and bonds.
+      allow_no_modification: Boolean whether to include a "no-op" action.
+      allowed_ring_sizes: Set of integer allowed ring sizes; used to remove some
+        actions that would create rings with disallowed sizes.
+      allow_bonds_between_rings: Boolean whether to allow actions that add bonds
+        between atoms that are both in rings.
 
-  Returns:
-    Set of string SMILES containing the valid actions (technically, the set of
-    all states that are acceptable from the given state).
+    Returns:
+      Set of string SMILES containing the valid actions (technically, the set of
+      all states that are acceptable from the given state).
 
-  Raises:
-    ValueError: If state does not represent a valid molecule.
-  """
+    Raises:
+      ValueError: If state does not represent a valid molecule.
+    """
     if not state:
         # Available actions are adding a node of each type.
         return copy.deepcopy(atom_types)
@@ -115,33 +117,34 @@ def get_valid_actions(
 
 
 def _atom_addition(state, atom_types, atom_valences, atoms_with_free_valence):
-    """Computes valid actions that involve adding atoms to the graph.
+    """
+    Computes valid actions that involve adding atoms to the graph.
 
-  Actions:
-    * Add atom (with a bond connecting it to the existing graph)
+    Actions:
+      * Add atom (with a bond connecting it to the existing graph)
 
-  Each added atom is connected to the graph by a bond. There is a separate
-  action for connecting to (a) each existing atom with (b) each valence-allowed
-  bond type. Note that the connecting bond is only of type single, double, or
-  triple (no aromatic bonds are added).
+    Each added atom is connected to the graph by a bond. There is a separate
+    action for connecting to (a) each existing atom with (b) each valence-allowed
+    bond type. Note that the connecting bond is only of type single, double, or
+    triple (no aromatic bonds are added).
 
-  For example, if an existing carbon atom has two empty valence positions and
-  the available atom types are {'C', 'O'}, this section will produce new states
-  where the existing carbon is connected to (1) another carbon by a double bond,
-  (2) another carbon by a single bond, (3) an oxygen by a double bond, and
-  (4) an oxygen by a single bond.
+    For example, if an existing carbon atom has two empty valence positions and
+    the available atom types are {'C', 'O'}, this section will produce new states
+    where the existing carbon is connected to (1) another carbon by a double bond,
+    (2) another carbon by a single bond, (3) an oxygen by a double bond, and
+    (4) an oxygen by a single bond.
 
-  Args:
-    state: RDKit Mol.
-    atom_types: Set of string atom types.
-    atom_valences: Dict mapping string atom types to integer valences.
-    atoms_with_free_valence: Dict mapping integer minimum available valence
-      values to lists of integer atom indices. For instance, all atom indices in
-      atoms_with_free_valence[2] have at least two available valence positions.
+    Args:
+      state: RDKit Mol.
+      atom_types: Set of string atom types.
+      atom_valences: Dict mapping string atom types to integer valences.
+      atoms_with_free_valence: Dict mapping integer minimum available valence
+        values to lists of integer atom indices. For instance, all atom indices in
+        atoms_with_free_valence[2] have at least two available valence positions.
 
-  Returns:
-    Set of string SMILES; the available actions.
-  """
+    Returns:
+      Set of string SMILES; the available actions.
+    """
     bond_order = {
         1: Chem.BondType.SINGLE,
         2: Chem.BondType.DOUBLE,
@@ -166,28 +169,29 @@ def _atom_addition(state, atom_types, atom_valences, atoms_with_free_valence):
 def _bond_addition(
     state, atoms_with_free_valence, allowed_ring_sizes, allow_bonds_between_rings
 ):
-    """Computes valid actions that involve adding bonds to the graph.
+    """
+    Computes valid actions that involve adding bonds to the graph.
 
-  Actions (where allowed):
-    * None->{single,double,triple}
-    * single->{double,triple}
-    * double->{triple}
+    Actions (where allowed):
+      * None->{single,double,triple}
+      * single->{double,triple}
+      * double->{triple}
 
-  Note that aromatic bonds are not modified.
+    Note that aromatic bonds are not modified.
 
-  Args:
-    state: RDKit Mol.
-    atoms_with_free_valence: Dict mapping integer minimum available valence
-      values to lists of integer atom indices. For instance, all atom indices in
-      atoms_with_free_valence[2] have at least two available valence positions.
-    allowed_ring_sizes: Set of integer allowed ring sizes; used to remove some
-      actions that would create rings with disallowed sizes.
-    allow_bonds_between_rings: Boolean whether to allow actions that add bonds
-      between atoms that are both in rings.
+    Args:
+      state: RDKit Mol.
+      atoms_with_free_valence: Dict mapping integer minimum available valence
+        values to lists of integer atom indices. For instance, all atom indices in
+        atoms_with_free_valence[2] have at least two available valence positions.
+      allowed_ring_sizes: Set of integer allowed ring sizes; used to remove some
+        actions that would create rings with disallowed sizes.
+      allow_bonds_between_rings: Boolean whether to allow actions that add bonds
+        between atoms that are both in rings.
 
-  Returns:
-    Set of string SMILES; the available actions.
-  """
+    Returns:
+      Set of string SMILES; the available actions.
+    """
     bond_orders = [
         None,
         Chem.BondType.SINGLE,
@@ -244,23 +248,24 @@ def _bond_addition(
 
 
 def _bond_removal(state):
-    """Computes valid actions that involve removing bonds from the graph.
+    """
+    Computes valid actions that involve removing bonds from the graph.
 
-  Actions (where allowed):
-    * triple->{double,single,None}
-    * double->{single,None}
-    * single->{None}
+    Actions (where allowed):
+      * triple->{double,single,None}
+      * double->{single,None}
+      * single->{None}
 
-  Bonds are only removed (single->None) if the resulting graph has zero or one
-  disconnected atom(s); the creation of multi-atom disconnected fragments is not
-  allowed. Note that aromatic bonds are not modified.
+    Bonds are only removed (single->None) if the resulting graph has zero or one
+    disconnected atom(s); the creation of multi-atom disconnected fragments is not
+    allowed. Note that aromatic bonds are not modified.
 
-  Args:
-    state: RDKit Mol.
+    Args:
+      state: RDKit Mol.
 
-  Returns:
-    Set of string SMILES; the available actions.
-  """
+    Returns:
+      Set of string SMILES; the available actions.
+    """
     bond_orders = [
         None,
         Chem.BondType.SINGLE,
@@ -328,34 +333,35 @@ class Molecule(object):
         target_fn=None,
         record_path=False,
     ):
-        """Initializes the parameters for the MDP.
+        """
+        Initializes the parameters for the MDP.
 
-    Internal state will be stored as SMILES strings.
+        Internal state will be stored as SMILES strings.
 
-    Args:
-      atom_types: The set of elements the molecule may contain.
-      init_mol: String, Chem.Mol, or Chem.RWMol. If string is provided, it is
-        considered as the SMILES string. The molecule to be set as the initial
-        state. If None, an empty molecule will be created.
-      allow_removal: Boolean. Whether to allow removal of a bond.
-      allow_no_modification: Boolean. If true, the valid action set will
-        include doing nothing to the current molecule, i.e., the current
-        molecule itself will be added to the action set.
-      allow_bonds_between_rings: Boolean. If False, new bonds connecting two
-        atoms which are both in rings are not allowed.
-        DANGER Set this to False will disable some of the transformations eg.
-        c2ccc(Cc1ccccc1)cc2 -> c1ccc3c(c1)Cc2ccccc23
-        But it will make the molecules generated make more sense chemically.
-      allowed_ring_sizes: Set of integers or None. The size of the ring which
-        is allowed to form. If None, all sizes will be allowed. If a set is
-        provided, only sizes in the set is allowed.
-      max_steps: Integer. The maximum number of steps to run.
-      target_fn: A function or None. The function should have Args of a
-        String, which is a SMILES string (the state), and Returns as
-        a Boolean which indicates whether the input satisfies a criterion.
-        If None, it will not be used as a criterion.
-      record_path: Boolean. Whether to record the steps internally.
-    """
+        Args:
+          atom_types: The set of elements the molecule may contain.
+          init_mol: String, Chem.Mol, or Chem.RWMol. If string is provided, it is
+            considered as the SMILES string. The molecule to be set as the initial
+            state. If None, an empty molecule will be created.
+          allow_removal: Boolean. Whether to allow removal of a bond.
+          allow_no_modification: Boolean. If true, the valid action set will
+            include doing nothing to the current molecule, i.e., the current
+            molecule itself will be added to the action set.
+          allow_bonds_between_rings: Boolean. If False, new bonds connecting two
+            atoms which are both in rings are not allowed.
+            DANGER Set this to False will disable some of the transformations eg.
+            c2ccc(Cc1ccccc1)cc2 -> c1ccc3c(c1)Cc2ccccc23
+            But it will make the molecules generated make more sense chemically.
+          allowed_ring_sizes: Set of integers or None. The size of the ring which
+            is allowed to form. If None, all sizes will be allowed. If a set is
+            provided, only sizes in the set is allowed.
+          max_steps: Integer. The maximum number of steps to run.
+          target_fn: A function or None. The function should have Args of a
+            String, which is a SMILES string (the state), and Returns as
+            a Boolean which indicates whether the input satisfies a criterion.
+            If None, it will not be used as a criterion.
+          record_path: Boolean. Whether to record the steps internally.
+        """
         if isinstance(init_mol, Chem.Mol):
             init_mol = Chem.MolToSmiles(init_mol)
         self.init_mol = init_mol
@@ -398,23 +404,24 @@ class Molecule(object):
         self._counter = 0
 
     def get_valid_actions(self, state=None, force_rebuild=False):
-        """Gets the valid actions for the state.
+        """
+        Gets the valid actions for the state.
 
-    In this design, we do not further modify a aromatic ring. For example,
-    we do not change a benzene to a 1,3-Cyclohexadiene. That is, aromatic
-    bonds are not modified.
+        In this design, we do not further modify a aromatic ring. For example,
+        we do not change a benzene to a 1,3-Cyclohexadiene. That is, aromatic
+        bonds are not modified.
 
-    Args:
-      state: String, Chem.Mol, or Chem.RWMol. If string is provided, it is
-        considered as the SMILES string. The state to query. If None, the
-        current state will be considered.
-      force_rebuild: Boolean. Whether to force rebuild of the valid action
-        set.
+        Args:
+          state: String, Chem.Mol, or Chem.RWMol. If string is provided, it is
+            considered as the SMILES string. The state to query. If None, the
+            current state will be considered.
+          force_rebuild: Boolean. Whether to force rebuild of the valid action
+            set.
 
-    Returns:
-      A set contains all the valid actions for the state. Each action is a
-        SMILES string. The action is actually the resulting state.
-    """
+        Returns:
+          A set contains all the valid actions for the state. Each action is a
+            SMILES string. The action is actually the resulting state.
+        """
         if state is None:
             if self._valid_actions and not force_rebuild:
                 return copy.deepcopy(self._valid_actions)
@@ -432,26 +439,28 @@ class Molecule(object):
         return copy.deepcopy(self._valid_actions)
 
     def _reward(self):
-        """Gets the reward for the state.
+        """
+        Gets the reward for the state.
 
-    A child class can redefine the reward function if reward other than
-    zero is desired.
+        A child class can redefine the reward function if reward other than
+        zero is desired.
 
-    Returns:
-      Float. The reward for the current state.
-    """
+        Returns:
+          Float. The reward for the current state.
+        """
         return 0.0
 
     def _goal_reached(self):
-        """Sets the termination criterion for molecule Generation.
+        """
+        Sets the termination criterion for molecule Generation.
 
-    A child class can define this function to terminate the MDP before
-    max_steps is reached.
+        A child class can define this function to terminate the MDP before
+        max_steps is reached.
 
-    Returns:
-      Boolean, whether the goal is reached or not. If the goal is reached,
-        the MDP is terminated.
-    """
+        Returns:
+          Boolean, whether the goal is reached or not. If the goal is reached,
+            the MDP is terminated.
+        """
         if self._target_fn is None:
             return False
         return self._target_fn(self._state)
@@ -487,22 +496,64 @@ class Molecule(object):
             reward=self._reward(),
             terminated=(self._counter >= self.max_steps) or self._goal_reached(),
         )
-        return result
+        return result # result.state is always the input action
 
     def visualize_state(self, state=None, **kwargs):
-        """Draws the molecule of the state.
+        """
+        Draws the molecule of the state.
 
-    Args:
-      state: String, Chem.Mol, or Chem.RWMol. If string is prov ided, it is
-        considered as the SMILES string. The state to query. If None, the
-        current state will be considered.
-      **kwargs: The keyword arguments passed to Draw.MolToImage.
+        Args:
+          state: String, Chem.Mol, or Chem.RWMol. If string is prov ided, it is
+            considered as the SMILES string. The state to query. If None, the
+            current state will be considered.
+          **kwargs: The keyword arguments passed to Draw.MolToImage.
 
-    Returns:
-      A PIL image containing a drawing of the molecule.
-    """
+        Returns:
+          A PIL image containing a drawing of the molecule.
+        """
         if state is None:
             state = self._state
         if isinstance(state, str):
             state = Chem.MolFromSmiles(state)
         return Draw.MolToImage(state, **kwargs)
+
+
+class QEDRewardMolecule(Molecule):
+    """The molecule whose reward is the QED."""
+
+    def __init__(self, discount_factor, **kwargs):
+        """
+        Initializes the class.
+
+        Args:
+          discount_factor: Float. The discount factor. We only
+            care about the molecule at the end of modification.
+            In order to prevent a myopic decision, we discount
+            the reward at each step by a factor of
+            discount_factor ** num_steps_left,
+            this encourages exploration with emphasis on long term rewards.
+          **kwargs: The keyword arguments passed to the base class.
+        """
+        super(QEDRewardMolecule, self).__init__(**kwargs)
+        self.discount_factor = discount_factor
+
+    def _reward(self):
+        """
+        Reward of a state.
+
+        Returns:
+          Float. QED of the current state.
+        """
+        molecule = Chem.MolFromSmiles(self._state)
+        if molecule is None:
+            return 0.0
+        qed = QED.qed(molecule)
+        return qed * self.discount_factor ** (self.max_steps - self.num_steps_taken)
+
+
+# Notes for usage:
+# 1. initialize a environment by `env = QEDRewardMolecule(...); env.initialize()`
+# 2. decide the action by agent based on `env.get_valid_actions()` and `env.num_steps_taken()` provided by the environment
+# 3. take the step by `env.step(action)`; this will return the next state, step-reward, and terminated flag
+# 4. then consider storing data in the replay buffer or use the data to update the agent
+# 5. repeat the process

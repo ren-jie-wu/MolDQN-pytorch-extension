@@ -16,7 +16,7 @@ mamba activate 7920
 cd /n/home04/rwu/workplace/7920project/MolDQN-pytorch
 export PYTHONWARNINGS="ignore::FutureWarning"
 
-mv Results/runs/* Results/runs/archived/
+mv Results/runs/*_* Results/runs/archived/
 
 # run 5 experiments
 for i in {1..5}; do

@@ -1,35 +1,18 @@
-from rdkit import Chem
-import torch
-from agent import Agent
-from agent import QEDRewardMolecule, Agent
-import hyp
+from rdkit import Chem # no idea but it has to be the first to import
+
 import math
-import utils
-from utils import CSVWriter
 import numpy as np
-# from torch.utils.tensorboard import SummaryWriter
+import torch
 from tqdm import tqdm
 from datetime import datetime
 
-# TENSORBOARD_LOG = True
-TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
-TB_LOG_PATH = f"./Results/runs/{TIMESTAMP}"
-
-# if TENSORBOARD_LOG:
-#     writer = SummaryWriter(TB_LOG_PATH)
-writer = CSVWriter(TB_LOG_PATH)
-
-iterations = hyp.iterations
-batch_size = hyp.batch_size
-update_interval = hyp.update_interval
-num_updates_per_it = hyp.num_updates_per_it
+from utils import CSVWriter, get_fingerprint
+from environment import QEDRewardMolecule
+from agent import Agent
+import hyp
 
 
-if torch.cuda.is_available():
-    device = torch.device("cuda")
-else:
-    device = torch.device("cpu")
-
+# Initialize the environment
 environment = QEDRewardMolecule(
     discount_factor=hyp.discount_factor,
     atom_types=set(hyp.atom_types),
@@ -40,22 +23,33 @@ environment = QEDRewardMolecule(
     allowed_ring_sizes=set(hyp.allowed_ring_sizes),
     max_steps=hyp.max_steps_per_episode,
 )
+environment.initialize()
 
+
+# Initialize the agent
 # DQN Inputs and Outputs:
 # input: appended action (fingerprint_length + 1) .
 # Output size is (1).
+agent = Agent(hyp.fingerprint_length + 1, 1, 
+              device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
-agent = Agent(hyp.fingerprint_length + 1, 1, device)
 
-environment.initialize()
+# Initialize the writer
+TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
+TB_LOG_PATH = f"./Results/runs/{TIMESTAMP}"
+writer = CSVWriter(TB_LOG_PATH)
 
+
+# Initialize the variables in the main loop``
 episodes = 0
-batch_losses = []
+# batch_losses = []
 unique_smiles = set()
 
+# Main loop
 try:
-    for it in tqdm(range(iterations)):
+    for it in tqdm(range(hyp.iterations)):
 
+        ### 1. get T-t, A_t ###
         steps_left = hyp.max_steps_per_episode - environment.num_steps_taken
 
         # Compute a list of all possible valid actions. (Here valid_actions stores the states after taking the possible actions)
@@ -65,7 +59,7 @@ try:
         observations = np.vstack(
             [
                 np.append(
-                    utils.get_fingerprint(
+                    get_fingerprint(
                         act, hyp.fingerprint_length, hyp.fingerprint_radius
                     ),
                     steps_left,
@@ -79,6 +73,7 @@ try:
         epsilon = hyp.epsilon_end + (hyp.epsilon_start - hyp.epsilon_end) * \
             math.exp(-1. * it / hyp.epsilon_decay)
 
+        ### 2. get a_t from agent and take the step in the env ###
         a = agent.get_action(observations_tensor, epsilon)
 
         # Find out the new state (we store the new state in "action" here. Bit confusing but taken from original implementation)
@@ -86,25 +81,20 @@ try:
         # Take a step based on the action
         result = environment.step(action)
 
+        # s_{t+1}, T-t; This is y_t for the DQN update
         action_fingerprint = np.append(
-            utils.get_fingerprint(action, hyp.fingerprint_length, hyp.fingerprint_radius),
+            get_fingerprint(action, hyp.fingerprint_length, hyp.fingerprint_radius),
             steps_left,
         )
 
-        next_state, reward, done = result
-
-        # Compute number of steps left
+        # Compute number of steps left (T-(t+1))
         steps_left = hyp.max_steps_per_episode - environment.num_steps_taken
 
-        # Append steps_left to the new state and store in next_state
-        next_state = utils.get_fingerprint(
-            next_state, hyp.fingerprint_length, hyp.fingerprint_radius
-        )  # (fingerprint_length)
-
+        # [(a_{t+1}, T-(t+1))]; used for target_t for the DQN update
         action_fingerprints = np.vstack(
             [
                 np.append(
-                    utils.get_fingerprint(
+                    get_fingerprint(
                         act, hyp.fingerprint_length, hyp.fingerprint_radius
                     ),
                     steps_left,
@@ -113,23 +103,21 @@ try:
             ]
         )  # (num_actions, fingerprint_length + 1)
 
-        # Update replay buffer (state: (fingerprint_length + 1), action: _, reward: (), next_state: (num_actions, fingerprint_length + 1),
-        # done: ()
-
+        # Update replay buffer
         agent.replay_buffer.add(
             obs_t=action_fingerprint,  # (fingerprint_length + 1)
             action=0,  # No use
-            reward=reward,
+            reward=result.reward,
             obs_tp1=action_fingerprints,  # (num_actions, fingerprint_length + 1)
             done=float(result.terminated),
         )
 
-        if done: # episode is done
-            final_reward = reward
+        if result.terminated: # episode is done
+            final_reward = result.reward
             writer.add_row("episode_reward", final_reward, episodes)
-            writer.add_row("episode_loss", 
-                        np.array(batch_losses).mean() if len(batch_losses) != 0 else np.nan, 
-                        episodes)
+            # writer.add_row("episode_loss", 
+            #             np.array(batch_losses).mean() if len(batch_losses) != 0 else np.nan, 
+            #             episodes)
 
             final_smiles = Chem.MolToSmiles(Chem.MolFromSmiles(action)) # convert to canonical SMILES
             unique_smiles.add(final_smiles)
@@ -141,10 +129,11 @@ try:
             batch_losses = []
             environment.initialize()
 
-        if it % update_interval == 0 and agent.replay_buffer.__len__() >= batch_size:
-            for update in range(num_updates_per_it):
-                loss = agent.update_params(batch_size, hyp.gamma, hyp.polyak)
-                loss = loss.item()
-                batch_losses.append(loss)
+        if it % hyp.update_interval == 0 and agent.replay_buffer.__len__() >= hyp.batch_size:
+            for update in range(hyp.num_updates_per_it):
+                # if buffer is large enough, update the agent for num_updates_per_it times every update_interval iterations
+                loss = agent.update_params(hyp.batch_size, hyp.gamma, hyp.polyak)
+                # loss = loss.item()
+                # batch_losses.append(loss)
 finally:
     writer.close()
