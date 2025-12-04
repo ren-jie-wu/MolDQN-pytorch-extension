@@ -7,13 +7,13 @@ from tqdm import tqdm
 from datetime import datetime
 
 from utils import CSVWriter, get_fingerprint
-from environment import QEDRewardMolecule
+from environment import QED_SA_RewardMolecule
 from agent import Agent
 import hyp
 
 
 # Initialize the environment
-environment = QEDRewardMolecule(
+environment = QED_SA_RewardMolecule(
     discount_factor=hyp.discount_factor,
     atom_types=set(hyp.atom_types),
     init_mol=hyp.start_molecule,

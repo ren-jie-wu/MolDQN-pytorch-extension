@@ -11,6 +11,7 @@ from rdkit.Chem import Draw, AllChem
 from rdkit import DataStructs
 
 import hyp
+from utils import qed_sa_reward
 
 fingerprint_radius = hyp.fingerprint_radius
 fingerprint_length = hyp.fingerprint_length
@@ -232,7 +233,7 @@ def compute_diversity(smiles_list, radius=3, n_bits=2048):
     return diversity
 
 
-def plot_mols_and_diversity(run_dirs, plots_root, K=50, max_mols_to_draw=20):
+def plot_mols_and_diversity(run_dirs, plots_root, K=50, max_mols_to_draw=50):
     """
     Plot the molecules and the diversity of the last K episodes.
     `run_dirs` is a list of run directories with `episode_smiles.csv` files. 
@@ -323,6 +324,72 @@ def plot_unique_counts(run_dirs, plots_root):
     print(f"[INFO] Saved unique count plot to {out_path}")
 
 
+def plot_topK_global_qed_sa(run_dirs, plots_root, topK=50):
+    """
+    从所有 runs 的 episode_smiles.csv 中收集所有 final SMILES，
+    调用 utils.qed_sa_reward(Chem.MolFromSmiles(smiles)) 重新打分，
+    取分数最高的前 topK 个画 rank–score 散点图，并保存一个 csv。
+    （这里默认按 SMILES 去重：同一个分子只算一次）
+    """
+    all_mols = {}  # smiles -> dict(score, run_id, episode)
+
+    for d in run_dirs:
+        run_id = os.path.basename(d)
+        csv_path = os.path.join(d, "episode_smiles.csv")
+        if not os.path.exists(csv_path):
+            print(f"[WARN] {csv_path} not found, skip for global topK: {run_id}")
+            continue
+
+        df = pd.read_csv(csv_path).sort_values("step")
+        for _, row in df.iterrows():
+            smiles = row["value"]
+            episode = int(row["step"])
+            if smiles in all_mols:
+                # 已经有这个 SMILES 了，跳过（同一分子 score 一样）
+                continue
+            mol = Chem.MolFromSmiles(smiles)
+            if mol is None:
+                continue
+            try:
+                score = qed_sa_reward(mol)
+            except Exception as e:
+                print(f"[WARN] Failed to compute qed_sa_reward for {smiles}: {e}")
+                continue
+
+            all_mols[smiles] = {
+                "score": float(score),
+                "run_id": run_id,
+                "episode": episode,
+            }
+
+    if not all_mols:
+        print("[WARN] No molecules collected for global topK, skip.")
+        return
+
+    # 按 score 从大到小排序
+    items = sorted(all_mols.items(), key=lambda x: x[1]["score"], reverse=True)
+    top_items = items[:topK]
+
+    ranks = np.arange(1, len(top_items) + 1)
+    scores = [it[1]["score"] for it in top_items]
+
+    plt.figure(figsize=(6, 4))
+    plt.scatter(ranks, scores)
+    plt.plot(ranks, scores, alpha=0.5)  # 连成折线更直观一些（可删）
+
+    plt.xlabel("Rank (1 = best)")
+    plt.ylabel("qed_sa_reward")
+    plt.title(f"Top {len(top_items)} molecules across all runs")
+    plt.xticks(ranks) if len(top_items) <= 20 else None
+    plt.tight_layout()
+
+    os.makedirs(plots_root, exist_ok=True)
+    out_path = os.path.join(plots_root, f"top{len(top_items)}_global_qed_sa_scatter.png")
+    plt.savefig(out_path, dpi=300)
+    plt.close()
+    print(f"[INFO] Saved global top-K qed_sa scatter to {out_path}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--results_root", type=str, default="./Results/runs")
@@ -341,3 +408,4 @@ if __name__ == "__main__":
     plot_first_last_reward_hist(run_dirs, args.plots_root, K=args.K)
     plot_unique_counts(run_dirs, args.plots_root)
     plot_mols_and_diversity(run_dirs, args.plots_root, K=args.K)
+    plot_topK_global_qed_sa(run_dirs, args.plots_root, topK=args.K)

@@ -17,6 +17,7 @@ from rdkit.Chem.Scaffolds import MurckoScaffold
 from rdkit import DataStructs
 from rdkit.Chem import AllChem
 from rdkit.Chem import RDConfig
+from rdkit.Chem import QED
 
 sys.path.append(os.path.join(RDConfig.RDContribDir, "SA_Score"))
 import sascorer
@@ -158,6 +159,27 @@ def penalized_logp(molecule):
     largest_ring_size = get_largest_ring_size(molecule)
     cycle_score = max(largest_ring_size - 6, 0)
     return log_p - sas_score - cycle_score
+
+
+def normalized_sa_score(molecule):
+    """
+    Normalizes the SA score to be between 0 and 1, and flips it to make it as a reward.
+    Args:
+      molecule: Chem.Mol. A molecule.
+
+    Returns:
+      Float. The normalized SA score.
+    """
+    sa = sascorer.calculateScore(molecule)
+    sa = 1 - (sa - 1) / 9 # normalize to 0-1 and flip
+    return sa
+
+
+def qed_sa_reward(molecule, alpha=0.6):
+    qed = QED.qed(molecule)
+    sa = normalized_sa_score(molecule)
+    r = qed * alpha + sa * (1-alpha)
+    return r
 
 
 class CSVWriter:

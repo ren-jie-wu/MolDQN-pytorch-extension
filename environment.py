@@ -34,6 +34,10 @@ from rdkit.Chem import Draw, QED
 # from six.moves import zip
 
 import utils
+from utils import qed_sa_reward
+import hyp
+
+alpha = hyp.alpha
 
 
 class Result(collections.namedtuple("Result", ["state", "reward", "terminated"])):
@@ -518,8 +522,8 @@ class Molecule(object):
         return Draw.MolToImage(state, **kwargs)
 
 
-class QEDRewardMolecule(Molecule):
-    """The molecule whose reward is the QED."""
+class QED_SA_RewardMolecule(Molecule):
+    """The molecule whose reward is the QED and SA."""
 
     def __init__(self, discount_factor, **kwargs):
         """
@@ -534,21 +538,21 @@ class QEDRewardMolecule(Molecule):
             this encourages exploration with emphasis on long term rewards.
           **kwargs: The keyword arguments passed to the base class.
         """
-        super(QEDRewardMolecule, self).__init__(**kwargs)
+        super(QED_SA_RewardMolecule, self).__init__(**kwargs)
         self.discount_factor = discount_factor
+        self.alpha = alpha
 
     def _reward(self):
         """
         Reward of a state.
 
         Returns:
-          Float. QED of the current state.
+          Float. Reward of the current state.
         """
         molecule = Chem.MolFromSmiles(self._state)
         if molecule is None:
             return 0.0
-        qed = QED.qed(molecule)
-        return qed * self.discount_factor ** (self.max_steps - self.num_steps_taken)
+        return qed_sa_reward(molecule, self.alpha) * self.discount_factor ** (self.max_steps - self.num_steps_taken)
 
 
 # Notes for usage:
