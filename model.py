@@ -30,3 +30,18 @@ class MolDQN(MLP):
     def __init__(self, input_length, output_length):
         super(MolDQN, self).__init__(input_length, output_length, [1024, 512, 128, 32])
 
+
+class MolPolicyNet(MLP):
+    """
+    MLP-based model for policy network. To compare the two methods, we use the same model architecture.
+    """
+    def __init__(self, input_length, output_length):
+        super(MolPolicyNet, self).__init__(input_length, output_length, [1024, 512, 128, 32])
+
+
+class MolValueNet(MLP):
+    """
+    MLP-based model for value network. To compare the two methods, we use the same model architecture.
+    """
+    def __init__(self, input_length, output_length):
+        super(MolValueNet, self).__init__(input_length, output_length, [1024, 512, 128, 32])
