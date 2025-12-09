@@ -1,5 +1,7 @@
 from rdkit import Chem # no idea but it has to be the first to import
 
+import os
+import json
 import math
 import numpy as np
 import torch
@@ -13,7 +15,7 @@ import hyp
 
 
 # Initialize the environment
-environment = QED_SA_RewardMolecule(
+env = QED_SA_RewardMolecule(
     discount_factor=hyp.discount_factor,
     atom_types=set(hyp.atom_types),
     init_mol=hyp.start_molecule,
@@ -23,7 +25,7 @@ environment = QED_SA_RewardMolecule(
     allowed_ring_sizes=set(hyp.allowed_ring_sizes),
     max_steps=hyp.max_steps_per_episode,
 )
-environment.initialize()
+env.initialize()
 
 
 # Initialize the agent
@@ -39,6 +41,14 @@ TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
 TB_LOG_PATH = f"./Results/runs/{TIMESTAMP}"
 writer = CSVWriter(TB_LOG_PATH)
 
+# Save the hyperparameters
+with open(os.path.join(TB_LOG_PATH, "hyp.json"), "w") as f:
+    json.dump(hyp.HYPERPARAMETERS, f, indent=2, sort_keys=True)
+
+# Initial molecule score
+discounted_reward = env.reward()
+initial_reward = discounted_reward * env.discount_factor ** (env.num_steps_taken - env.max_steps)
+print(f"Initial reward: {initial_reward}")
 
 # Initialize the variables in the main loop``
 episodes = 0
@@ -50,10 +60,10 @@ try:
     for it in tqdm(range(hyp.iterations)):
 
         ### 1. get T-t, A_t ###
-        steps_left = hyp.max_steps_per_episode - environment.num_steps_taken
+        steps_left = hyp.max_steps_per_episode - env.num_steps_taken
 
         # Compute a list of all possible valid actions. (Here valid_actions stores the states after taking the possible actions)
-        valid_actions = list(environment.get_valid_actions())
+        valid_actions = list(env.get_valid_actions())
 
         # Append each valid action to steps_left and store in observations.
         observations = np.vstack(
@@ -79,7 +89,7 @@ try:
         # Find out the new state (we store the new state in "action" here. Bit confusing but taken from original implementation)
         action = valid_actions[a]
         # Take a step based on the action
-        result = environment.step(action)
+        result = env.step(action)
 
         # s_{t+1}, T-t; This is y_t for the DQN update
         action_fingerprint = np.append(
@@ -88,7 +98,7 @@ try:
         )
 
         # Compute number of steps left (T-(t+1))
-        steps_left = hyp.max_steps_per_episode - environment.num_steps_taken
+        steps_left = hyp.max_steps_per_episode - env.num_steps_taken
 
         # [(a_{t+1}, T-(t+1))]; used for target_t for the DQN update
         action_fingerprints = np.vstack(
@@ -99,7 +109,7 @@ try:
                     ),
                     steps_left,
                 )
-                for act in environment.get_valid_actions()
+                for act in env.get_valid_actions()
             ]
         )  # (num_actions, fingerprint_length + 1)
 
@@ -127,7 +137,7 @@ try:
 
             episodes += 1
             batch_losses = []
-            environment.initialize()
+            env.initialize()
 
         if it % hyp.update_interval == 0 and agent.replay_buffer.__len__() >= hyp.batch_size:
             for update in range(hyp.num_updates_per_it):

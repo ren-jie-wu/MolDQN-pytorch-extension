@@ -1,5 +1,7 @@
 from rdkit import Chem  # no idea but it has to be the first to import
 
+import os
+import json
 import numpy as np
 import torch
 from tqdm import tqdm
@@ -12,7 +14,7 @@ import hyp
 
 
 # Initialize the environment
-environment = QED_SA_RewardMolecule(
+env = QED_SA_RewardMolecule(
     discount_factor=hyp.discount_factor,
     atom_types=set(hyp.atom_types),
     init_mol=hyp.start_molecule,
@@ -22,7 +24,7 @@ environment = QED_SA_RewardMolecule(
     allowed_ring_sizes=set(hyp.allowed_ring_sizes),
     max_steps=hyp.max_steps_per_episode,
 )
-environment.initialize()
+env.initialize()
 
 
 # Initialize the agent
@@ -40,6 +42,14 @@ TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
 TB_LOG_PATH = f"./Results/runs/{TIMESTAMP}"
 writer = CSVWriter(TB_LOG_PATH)
 
+# Save the hyperparameters
+with open(os.path.join(TB_LOG_PATH, "hyp.json"), "w") as f:
+    json.dump(hyp.HYPERPARAMETERS, f, indent=2, sort_keys=True)
+
+# Initial molecule score
+discounted_reward = env.reward()
+initial_reward = discounted_reward * env.discount_factor ** (env.num_steps_taken - env.max_steps)
+print(f"Initial reward: {initial_reward}")
 
 # Initialize the variables in the main loop
 episodes = 0
@@ -49,20 +59,20 @@ unique_smiles = set()
 pbar = tqdm(total=hyp.ppo_iterations * hyp.ppo_rollout_steps)
 try:
     for it in range(hyp.ppo_iterations):
-        environment.initialize()
+        env.initialize()
 
         for t in range(hyp.ppo_rollout_steps):
-            steps_left = hyp.max_steps_per_episode - environment.num_steps_taken
+            steps_left = hyp.max_steps_per_episode - env.num_steps_taken
 
             # state fingerprint
             state_fp = get_fingerprint(
-                environment.state,
+                env.state,
                 hyp.fingerprint_length,
                 hyp.fingerprint_radius,
             )
 
             # action space fingerprints
-            valid_actions = list(environment.get_valid_actions())
+            valid_actions = list(env.get_valid_actions())
             action_space_fp = [
                 get_fingerprint(act, hyp.fingerprint_length, hyp.fingerprint_radius)
                 for act in valid_actions
@@ -74,7 +84,7 @@ try:
             value = agent.get_value(state_fp, steps_left)
 
             action = valid_actions[action_idx]
-            result = environment.step(action)
+            result = env.step(action)
 
             # store into buffer
             agent.store_rollout_step(
@@ -99,7 +109,7 @@ try:
                 writer.add_row("episode_unique", unique_count, episodes)
 
                 episodes += 1
-                environment.initialize()
+                env.initialize()
             
             pbar.update(1)
 
