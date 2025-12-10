@@ -46,9 +46,9 @@ ppo_clip_eps = 0.2
 
 ppo_optimizer = "Adam"
 ppo_learning_rate = getenv_float("PPO_LEARNING_RATE", learning_rate) # same learning rate as DQN
-ppo_episodes_per_rollout = getenv_int("PPO_EPISODES_PER_ROLLOUT", 30)
-ppo_rollout_steps = ppo_episodes_per_rollout * max_steps_per_episode # 240
-ppo_iterations = iterations // ppo_rollout_steps # 20
+ppo_episodes_per_rollout = getenv_int("PPO_EPISODES_PER_ROLLOUT", 25)
+ppo_rollout_steps = ppo_episodes_per_rollout * max_steps_per_episode # 200
+ppo_iterations = iterations // ppo_rollout_steps # 25
 ppo_epochs = getenv_int("PPO_EPOCHS", 4)
 ppo_batch_size = batch_size # same batch size as DQN
 

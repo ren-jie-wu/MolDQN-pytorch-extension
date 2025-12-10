@@ -76,7 +76,7 @@ def plot_episode_reward_with_band(run_dirs, plots_root):
     plt.tight_layout()
 
     os.makedirs(plots_root, exist_ok=True)
-    out_path = os.path.join(plots_root, f"episode_reward_{len(run_dirs)}runs.png")
+    out_path = os.path.join(plots_root, f"episode_reward.png")
     plt.savefig(out_path, dpi=300)
     plt.close()
     print(f"[INFO] Saved reward curve plot to {out_path}")
@@ -178,7 +178,7 @@ def plot_first_last_reward_hist(run_dirs, plots_root, K=50, num_bins=20):
     plt.tight_layout()
 
     out_path_first = os.path.join(
-        plots_root, f"final_reward_hist_first{K}episodes_{len(first_vals_per_run)}runs.png"
+        plots_root, f"final_reward_hist_first{K}episodes.png"
     )
     plt.savefig(out_path_first, dpi=300)
     plt.close()
@@ -198,7 +198,7 @@ def plot_first_last_reward_hist(run_dirs, plots_root, K=50, num_bins=20):
     plt.tight_layout()
 
     out_path_last = os.path.join(
-        plots_root, f"final_reward_hist_last{K}episodes_{len(last_vals_per_run)}runs.png"
+        plots_root, f"final_reward_hist_last{K}episodes.png"
     )
     plt.savefig(out_path_last, dpi=300)
     plt.close()
@@ -318,7 +318,7 @@ def plot_unique_counts(run_dirs, plots_root):
     plt.tight_layout()
 
     os.makedirs(plots_root, exist_ok=True)
-    out_path = os.path.join(plots_root, f"unique_final_smiles_last{len(run_dirs)}.png")
+    out_path = os.path.join(plots_root, f"unique_final_smiles.png")
     plt.savefig(out_path, dpi=300)
     plt.close()
     print(f"[INFO] Saved unique count plot to {out_path}")

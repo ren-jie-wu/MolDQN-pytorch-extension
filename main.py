@@ -46,7 +46,7 @@ with open(os.path.join(TB_LOG_PATH, "hyp.json"), "w") as f:
     json.dump(hyp.HYPERPARAMETERS, f, indent=2, sort_keys=True)
 
 # Initial molecule score
-discounted_reward = env.reward()
+discounted_reward = env._reward()
 initial_reward = discounted_reward * env.discount_factor ** (env.num_steps_taken - env.max_steps)
 print(f"Initial reward: {initial_reward}")
 
